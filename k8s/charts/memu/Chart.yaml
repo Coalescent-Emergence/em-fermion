@@ -1,0 +1,6 @@
+apiVersion: v2
+name: memu
+description: A Helm chart for memU proactive memory layer (pgvector + semantic search)
+type: application
+version: 0.1.0
+appVersion: "latest"

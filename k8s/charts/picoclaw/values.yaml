@@ -1,0 +1,54 @@
+# PicoClaw values — placeholder for Phase 3 implementation
+# See ADR-0003 for gateway selection rationale
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/sipeed/picoclaw
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# PicoClaw configuration (per-instance)
+# Deploy one instance per user with separate values files
+config:
+  # LLM provider (LiteLLM gateway)
+  modelProvider: "openai"
+  modelName: "llama3.2:3b"
+  apiBase: "http://litellm.llm-runtime.svc.cluster.local:4000/v1"
+  # Telegram bot settings
+  telegramEnabled: true
+  # Restrict to single user (Telegram user ID)
+  allowFrom: ""
+  # Workspace isolation
+  restrictToWorkspace: true
+
+# Secrets (override at deploy time — never commit real values)
+secretEnv:
+  TELEGRAM_BOT_TOKEN: "change-me"
+  OPENAI_API_KEY: "sk-local"
+
+resources:
+  requests:
+    memory: "16Mi"
+    cpu: "50m"
+  limits:
+    memory: "64Mi"
+    cpu: "200m"
+
+# Workspace PVC for persistent data
+persistence:
+  enabled: true
+  storageClass: "local-path"
+  size: "1Gi"
+  accessMode: ReadWriteOnce
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

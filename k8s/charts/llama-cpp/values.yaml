@@ -1,0 +1,92 @@
+replicaCount: 1
+
+image:
+  # Official llama.cpp CUDA server image
+  repository: ghcr.io/ggerganov/llama.cpp
+  pullPolicy: IfNotPresent
+  tag: "server-cuda"
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# llama.cpp server configuration
+server:
+  # Model file path inside the container (mounted from PVC)
+  modelPath: "/models/llama-3.2-3b-q4_k_m.gguf"
+  # Number of parallel request slots (concurrent inference)
+  parallel: 4
+  # Context size per slot (tokens)
+  contextSize: 4096
+  # GPU layers to offload (-1 = all)
+  gpuLayers: -1
+  # KV cache quantization (reduces VRAM usage ~50%)
+  cacheTypeK: "q8_0"
+  cacheTypeV: "q8_0"
+  # Enable flash attention
+  flashAttn: true
+  # Host to bind (0.0.0.0 for container)
+  host: "0.0.0.0"
+  # Port (matches service.port)
+  port: 8080
+  # Additional args (passed directly to llama-server)
+  extraArgs: []
+
+# Embedding model — separate deployment for nomic-embed-text
+# Set to true to deploy a second llama.cpp instance for embeddings
+embedding:
+  enabled: true
+  modelPath: "/models/nomic-embed-text-v1.5.Q8_0.gguf"
+  parallel: 2
+  contextSize: 2048
+  port: 8081
+  service:
+    type: ClusterIP
+    port: 8081
+
+# GPU resource requests
+resources:
+  requests:
+    memory: "100Mi"
+    cpu: "500m"
+    nvidia.com/gpu: "1"
+  limits:
+    memory: "200Mi"
+    cpu: "2"
+    nvidia.com/gpu: "1"
+
+embeddingResources:
+  requests:
+    memory: "50Mi"
+    cpu: "250m"
+  limits:
+    memory: "100Mi"
+    cpu: "1"
+
+# Model storage — PVC for GGUF files
+persistence:
+  enabled: true
+  storageClass: "local-path"
+  size: "20Gi"
+  accessMode: ReadWriteOnce
+  # Existing claim name (if pre-provisioned)
+  existingClaim: ""
+
+# Init container to download models on first deploy
+modelInit:
+  enabled: true
+  models:
+    - name: "llama-3.2-3b-q4_k_m.gguf"
+      url: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf"
+    - name: "nomic-embed-text-v1.5.Q8_0.gguf"
+      url: "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.Q8_0.gguf"
+
+# Node selector — target GPU worker
+nodeSelector:
+  nvidia.com/gpu.present: "true"
+
+tolerations: []
+affinity: {}

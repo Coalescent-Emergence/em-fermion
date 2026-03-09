@@ -1,0 +1,149 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "llama-cpp.fullname" . }}
+  labels:
+    app.kubernetes.io/name: {{ include "llama-cpp.name" . }}
+    helm.sh/chart: {{ include "llama-cpp.chart" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "llama-cpp.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "llama-cpp.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.modelInit.enabled }}
+      initContainers:
+        - name: model-download
+          image: curlimages/curl:latest
+          command:
+            - sh
+            - -c
+            - |
+              {{- range .Values.modelInit.models }}
+              if [ ! -f "/models/{{ .name }}" ]; then
+                echo "Downloading {{ .name }}..."
+                curl -L -o "/models/{{ .name }}" "{{ .url }}"
+              else
+                echo "{{ .name }} already exists, skipping download."
+              fi
+              {{- end }}
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      {{- end }}
+      containers:
+        # Main chat/reasoning model
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - "--model"
+            - "{{ .Values.server.modelPath }}"
+            - "--parallel"
+            - "{{ .Values.server.parallel }}"
+            - "--ctx-size"
+            - "{{ .Values.server.contextSize }}"
+            - "--n-gpu-layers"
+            - "{{ .Values.server.gpuLayers }}"
+            - "--cache-type-k"
+            - "{{ .Values.server.cacheTypeK }}"
+            - "--cache-type-v"
+            - "{{ .Values.server.cacheTypeV }}"
+            {{- if .Values.server.flashAttn }}
+            - "--flash-attn"
+            {{- end }}
+            - "--host"
+            - "{{ .Values.server.host }}"
+            - "--port"
+            - "{{ .Values.server.port }}"
+            {{- range .Values.server.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.server.port }}
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+        {{- if .Values.embedding.enabled }}
+        # Embedding model (separate process, shares GPU)
+        - name: {{ .Chart.Name }}-embed
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - "--model"
+            - "{{ .Values.embedding.modelPath }}"
+            - "--parallel"
+            - "{{ .Values.embedding.parallel }}"
+            - "--ctx-size"
+            - "{{ .Values.embedding.contextSize }}"
+            - "--n-gpu-layers"
+            - "-1"
+            - "--embedding"
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "{{ .Values.embedding.port }}"
+          ports:
+            - name: embed
+              containerPort: {{ .Values.embedding.port }}
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.embeddingResources | nindent 12 }}
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: embed
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: embed
+            initialDelaySeconds: 60
+            periodSeconds: 30
+        {{- end }}
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{ else }}{{ include "llama-cpp.fullname" . }}-models{{ end }}

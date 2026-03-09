@@ -1,0 +1,100 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/berriai/litellm
+  pullPolicy: IfNotPresent
+  tag: "main-latest"
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 4000
+
+# LiteLLM proxy configuration
+# This is mounted as /app/config.yaml inside the container
+config:
+  model_list:
+    # ── Primary: cluster GPU (always-on GTX 1060) ──────────────────────
+    - model_name: "llama3.2:3b"
+      litellm_params:
+        model: "openai/llama-3.2-3b"
+        api_base: "http://llama-cpp.llm-runtime.svc.cluster.local:8080/v1"
+        api_key: "sk-local"
+
+    # Alias: consumers requesting gpt-3.5-turbo get routed to local 3B
+    - model_name: "gpt-3.5-turbo"
+      litellm_params:
+        model: "openai/llama-3.2-3b"
+        api_base: "http://llama-cpp.llm-runtime.svc.cluster.local:8080/v1"
+        api_key: "sk-local"
+
+    # ── Embedding model (cluster GPU) ──────────────────────────────────
+    - model_name: "nomic-embed-text"
+      litellm_params:
+        model: "openai/nomic-embed-text"
+        api_base: "http://llama-cpp-embed.llm-runtime.svc.cluster.local:8081/v1"
+        api_key: "sk-local"
+
+    # Alias: text-embedding-ada-002 → local embedding model
+    - model_name: "text-embedding-ada-002"
+      litellm_params:
+        model: "openai/nomic-embed-text"
+        api_base: "http://llama-cpp-embed.llm-runtime.svc.cluster.local:8081/v1"
+        api_key: "sk-local"
+
+    # ── Optional: desktop GPU (RTX 3080, heavier models) ───────────────
+    # Uncomment and set api_base to desktop LAN IP when desktop is available
+    # - model_name: "llama3.1:8b"
+    #   litellm_params:
+    #     model: "openai/llama-3.1-8b"
+    #     api_base: "http://desktop-llm.llm-runtime.svc.cluster.local:8080/v1"
+    #     api_key: "sk-local"
+
+    # ── em-react-rlm per-task model routing (ADR-0007) ─────────────────
+    # Small/fast model for conversational turns
+    - model_name: "qwen2.5:1.5b"
+      litellm_params:
+        model: "openai/qwen2.5-1.5b"
+        api_base: "http://llama-cpp.llm-runtime.svc.cluster.local:8080/v1"
+        api_key: "sk-local"
+
+  router_settings:
+    routing_strategy: "simple-shuffle"
+    num_retries: 2
+    timeout: 120
+    # Fallback: if a heavier model backend is offline, fall back to cluster 3B
+    fallbacks:
+      - "llama3.1:8b": ["llama3.2:3b"]
+      - "qwen2.5:1.5b": ["llama3.2:3b"]
+
+  litellm_settings:
+    # Enable request/response logging for audit
+    set_verbose: false
+    # Token tracking
+    success_callback: []
+    # Max parallel requests (per-model)
+    max_parallel_requests: 10
+    # Request timeout
+    request_timeout: 120
+
+# Environment variables
+env:
+  LITELLM_LOG: "ERROR"
+
+# Secrets (override at deploy time)
+secretEnv:
+  LITELLM_MASTER_KEY: "sk-litellm-master-key-change-me"
+
+resources:
+  requests:
+    memory: "100Mi"
+    cpu: "250m"
+  limits:
+    memory: "200Mi"
+    cpu: "500m"
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

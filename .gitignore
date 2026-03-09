@@ -1,0 +1,44 @@
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+._*
+
+# Environment / secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Build artifacts
+bin/
+dist/
+build/
+
+# Logs
+*.log
+logs/
+
+# Kubernetes secrets (never commit)
+*-secret.yaml
+*-secrets.yaml
+
+# Helm
+*.tgz
+charts/*/charts/
+charts/*/Chart.lock
+
+# GGUF model files (too large for git)
+*.gguf
+
+# Python (memU, LiteLLM)
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/

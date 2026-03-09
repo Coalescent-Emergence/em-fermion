@@ -1,0 +1,44 @@
+# memU values — placeholder for Phase 4 implementation
+# See ADR-0005 for memory architecture rationale
+
+replicaCount: 1
+
+image:
+  # memU image TBD — will be built from source or upstream
+  repository: ghcr.io/coalescent-emergence/memu
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 8090
+
+# memU configuration
+config:
+  # LLM provider for extraction + embedding
+  llmApiBase: "http://litellm.llm-runtime.svc.cluster.local:4000/v1"
+  embedModel: "nomic-embed-text"
+  chatModel: "llama3.2:3b"
+
+env:
+  LOG_LEVEL: "info"
+
+# Secrets (override at deploy time)
+secretEnv:
+  DATABASE_URL: "postgres://user:pass@postgres-postgresql.platform.svc.cluster.local:5432/memu?sslmode=disable"
+  LLM_API_KEY: "sk-local"
+
+resources:
+  requests:
+    memory: "200Mi"
+    cpu: "250m"
+  limits:
+    memory: "400Mi"
+    cpu: "500m"
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
